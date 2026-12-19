@@ -1,0 +1,55 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          echo "Files in repo root:"
+          ls -la
+          for z in *.zip; do
+            [ -f "$z" ] && unzip -o "$z"
+          done
+          true
+
+      - name: Find project dir
+        id: proj
+        run: |
+          f=$(find . -name build.gradle.kts -not -path "./.git/*" | head -1)
+          if [ -z "$f" ]; then
+            echo "ОШИБКА: build.gradle.kts не найден. Файлы в репозитории:"
+            find . -not -path "./.git/*" -type f | head -50
+            exit 1
+          fi
+          echo "dir=$(dirname "$f")" >> "$GITHUB_OUTPUT"
+          echo "Project dir: $(dirname "$f")"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - run: sudo chmod -R a+rwX $ANDROID_HOME
+      - run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+        working-directory: ${{ steps.proj.outputs.dir }}
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: jelly-photo-apk
+          path: ${{ steps.proj.outputs.dir }}/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
